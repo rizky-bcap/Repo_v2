@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspaces      Workspace[]
+  createdPages    Page[]           @relation("CreatedBy")
+  updatedPages    Page[]           @relation("UpdatedBy")
+  favorites       Favorite[]
+  recentActivity  RecentActivity[]
+  pageVersions    PageVersion[]
+  attachments     Attachment[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdBy String
+  createdAt DateTime @default(now())
+
+  creator User   @relation(fields: [createdBy], references: [id])
+  pages   Page[]
+
+  @@map("workspaces")
+}
+
+model Page {
+  id          String   @id @default(uuid())
+  workspaceId String
+  parentId    String?
+  title       String   @default("Untitled")
+  slug        String?
+  content     Json?
+  plainText   String?
+  icon        String?
+  position    Int      @default(0)
+  isArchived  Boolean  @default(false)
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id])
+  parent      Page?           @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Page[]          @relation("PageHierarchy")
+  createdBy   User            @relation("CreatedBy", fields: [createdById], references: [id])
+  updatedBy   User?           @relation("UpdatedBy", fields: [updatedById], references: [id])
+  versions    PageVersion[]
+  attachments Attachment[]
+  favorites   Favorite[]
+  activity    RecentActivity[]
+
+  @@index([parentId, position])
+  @@index([workspaceId])
+  @@map("pages")
+}
+
+model PageVersion {
+  id        String   @id @default(uuid())
+  pageId    String
+  title     String
+  content   Json?
+  version   Int
+  createdBy String
+  createdAt DateTime @default(now())
+
+  page    Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  creator User @relation(fields: [createdBy], references: [id])
+
+  @@index([pageId, version])
+  @@map("page_versions")
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  pageId     String
+  fileName   String
+  fileUrl    String
+  fileSize   Int?
+  mimeType   String?
+  uploadedBy String
+  createdAt  DateTime @default(now())
+
+  page     Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  uploader User @relation(fields: [uploadedBy], references: [id])
+
+  @@map("attachments")
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  pageId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pageId])
+  @@map("favorites")
+}
+
+model RecentActivity {
+  id        String   @id @default(uuid())
+  userId    String
+  pageId    String
+  action    String   // 'viewed', 'edited', 'created'
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("recent_activity")
+}
